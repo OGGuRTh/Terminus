@@ -1,8 +1,6 @@
-name: Build IPA
+name: Build Terminus Demo IPA
 
 on:
-  push:
-    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
@@ -11,35 +9,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select latest Xcode
-        run: |
-          LATEST_XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
-          echo "Using $LATEST_XCODE"
-          sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
-          xcodebuild -version
-
       - name: Build unsigned app
-        working-directory: demo
         run: |
-          xcodebuild clean build \
-            -project Demo.xcodeproj \
+          xcodebuild \
+            -project demo/Demo.xcodeproj \
             -scheme Demo \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            PRODUCT_BUNDLE_IDENTIFIER="com.hankooktech.messenger.iosdev"
 
-      - name: Package IPA
-        working-directory: demo
+      - name: Package unsigned IPA
         run: |
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/Demo.app Payload/
-          zip -r Demo.ipa Payload
+          cp -r build/Build/Products/Release-iphoneos/*.app Payload/
+          zip -qr Terminus_unsigned.ipa Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Demo-IPA
-          path: demo/Demo.ipa
+          name: Terminus_unsigned
+          path: Terminus_unsigned.ipa
