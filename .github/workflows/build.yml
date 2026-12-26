@@ -1,35 +1,45 @@
-name: Build Demo IPA
+name: Build IPA
 
 on:
+  push:
+    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: macos-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        run: |
+          LATEST_XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          echo "Using $LATEST_XCODE"
+          sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+          xcodebuild -version
 
       - name: Build unsigned app
+        working-directory: demo
         run: |
-          xcodebuild \
-            -project Demo/Demo.xcodeproj \
+          xcodebuild clean build \
+            -project Demo.xcodeproj \
             -scheme Demo \
             -configuration Release \
-            -destination 'generic/platform=iOS' \
+            -sdk iphoneos \
+            -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
-            ARCHS=arm64e \
-            build
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
 
       - name: Package IPA
+        working-directory: demo
         run: |
-          APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData -name "*.app" -type d | head -n 1)
           mkdir -p Payload
-          cp -r "$APP_PATH" Payload/
+          cp -r build/Build/Products/Release-iphoneos/Demo.app Payload/
           zip -r Demo.ipa Payload
 
-      - name: Upload IPA artifact
+      - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: Demo-IPA
-          path: Demo.ipa
+          path: demo/Demo.ipa
