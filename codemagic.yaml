@@ -1,0 +1,27 @@
+workflows:
+  ios-unsigned:
+    name: Build Terminus Demo IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    scripts:
+      - name: Build unsigned app
+        script: |
+          xcodebuild \
+            -project demo/Demo.xcodeproj \
+            -scheme Demo \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            PRODUCT_BUNDLE_IDENTIFIER="com.hankooktech.messenger.iosdev"
+      - name: Package IPA
+        script: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/*.app Payload/
+          zip -qr Terminus_unsigned.ipa Payload
+    artifacts:
+      - Terminus_unsigned.ipa
