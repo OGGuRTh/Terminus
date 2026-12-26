@@ -1,7 +1,0 @@
-.DS_Store
-build*/
-DerivedData/
-*.xcuserstate
-xcuserdata/
-__pycache__/
-*.py[cod]
