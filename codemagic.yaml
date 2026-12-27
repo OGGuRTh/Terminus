@@ -1,0 +1,64 @@
+workflows:
+  terminus-dopamine-ios:
+    name: Terminus UI (Dopamine base) — iOS IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      xcode: latest
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: "*"
+          include: true
+          source: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Initialize Git submodules
+        script: |
+          set -euo pipefail
+          git submodule update --init --recursive
+      - name: Install build dependencies
+        script: |
+          set -euo pipefail
+          brew update
+          brew install coreutils findutils gnu-sed make libarchive ldid openssl@3
+      - name: Install Theos and iOS SDK
+        script: |
+          set -euo pipefail
+          export BASEDIR="$CM_BUILD_DIR"
+          export THEOS="$BASEDIR/theos"
+          mkdir -p "$THEOS"
+          curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos -o install-theos.sh
+          gsed -E "/^\s*get_theos\s*$/,+1 s/^(\s*)(get_sdks)\s*$/\1mkdir -p \${THEOS}\/sdks\n\1touch \${THEOS}\/sdks\/sdk\n\1\2/g" -i install-theos.sh
+          bash install-theos.sh
+          curl -fL https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz -o "$THEOS/sdks/iPhoneOS16.5.sdk.tar.xz"
+          tar -xJf "$THEOS/sdks/iPhoneOS16.5.sdk.tar.xz" -C "$THEOS/sdks"
+          rm -f "$THEOS/sdks/iPhoneOS16.5.sdk.tar.xz"
+      - name: Build trustcache utility
+        script: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/CRKatri/trustcache "$CM_BUILD_DIR/trustcache"
+          cd "$CM_BUILD_DIR/trustcache"
+          OPENSSL_PREFIX="$(brew --prefix openssl@3)"
+          export CFLAGS="${CFLAGS:-} -I${OPENSSL_PREFIX}/include -arch arm64"
+          export LDFLAGS="${LDFLAGS:-} -L${OPENSSL_PREFIX}/lib -arch arm64"
+          gmake -j"$(sysctl -n hw.logicalcpu)" OPENSSL=1
+          mkdir -p "$CM_BUILD_DIR/.local/bin"
+          cp trustcache "$CM_BUILD_DIR/.local/bin/trustcache"
+          chmod +x "$CM_BUILD_DIR/.local/bin/trustcache"
+      - name: Download Dopamine bootstraps
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/Application/Dopamine/Resources"
+          ./download_bootstraps.sh
+      - name: Build IPA
+        script: |
+          set -euo pipefail
+          export BASEDIR="$CM_BUILD_DIR"
+          export THEOS="$BASEDIR/theos"
+          export PATH="$CM_BUILD_DIR/.local/bin:$(brew --prefix make)/libexec/gnubin:$(brew --prefix findutils)/libexec/gnubin:$(brew --prefix gnu-sed)/libexec/gnubin:$(brew --prefix coreutils)/libexec/gnubin:$PATH"
+          gmake -j"$(sysctl -n hw.logicalcpu)" NIGHTLY=1
+    artifacts:
+      - Application/Dopamine.ipa
